@@ -1,0 +1,1185 @@
+{
+  "info": {
+    "_postman_id": "c67117ae-154f-4aa4-a816-b2a0e89f8cdd",
+    "name": "Aurora Core - API Gateway - Connectors",
+    "description": "Covers api/v1/vijilan/connectors (ConnectorController). A Connector is a deployed collector instance tied to exactly one Credential (credential_id FK) + one company + one SIEM/LogScale repo. THREE distinct response envelopes are in play depending on route -- ApiResponser {status,message,data} for filters/list/get/delete/enable/disable, the UseCase presenter {status:{code,message},data,meta} for create/edit, and Laravel's native 422 for validation failures -- asserted explicitly per route below, not unified. Real backend quirks preserved deliberately: create's response data.uuid is actually the integer row id, not a uuid string; enable enforces partner ownership unconditionally while disable allows a vijilan-role bypass; GET list's row.id is the CREDENTIAL's id while GET single's row.id is the connector's own id. See reports/KNOWN_ISSUES.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Login response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Login returns an access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    if (responseJson.data.two_factor_code) {",
+                  "        pm.collectionVariables.set('two_factor_code', responseJson.data.two_factor_code);",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"Login failure has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify MFA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/verify-mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "verify-mfa"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"two_factor_code\": \"{{two_factor_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Verify MFA response code is 200 or 500\", function () {",
+                  "    pm.expect([200, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Verify MFA returns access_token and refresh_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "        pm.expect(responseJson.data.refresh_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "} else {",
+                  "    pm.test(\"Verify MFA mismatch has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Refresh token response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Refresh returns a new access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Logout response code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Logout message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Logout with success!\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Filters / list / detail",
+      "item": [
+        {
+          "name": "Get connector filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/filters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "filters"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"3 filter groups present\", function () {",
+                  "    const names = responseJson.data.map(g => g.name);",
+                  "    ['companies','products','status'].forEach(n => pm.expect(names).to.include(n));",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get all connectors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/?per_page=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Paginator shape\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('data');",
+                  "    pm.expect(responseJson.data).to.have.property('total');",
+                  "    pm.expect(responseJson.data).to.have.property('current_page');",
+                  "});",
+                  "pm.test(\"Row shape (id is the CREDENTIAL id here, not the connector id)\", function () {",
+                  "    const rows = responseJson.data.data;",
+                  "    if (rows.length) {",
+                  "        pm.expect(rows[0]).to.have.property('uuid');",
+                  "        pm.expect(rows[0]).to.have.property('cloud_connector_name');",
+                  "        pm.expect(rows[0]).to.have.property('credential');",
+                  "    }",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get connector by uuid",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/{{connector_uuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "{{connector_uuid}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Raw model attributes (id here IS the connector's own id)\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('id');",
+                  "    pm.expect(responseJson.data).to.have.property('uuid');",
+                  "    pm.expect(responseJson.data).to.have.property('config');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get connector by uuid (not found)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid connector id\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Create / edit / delete",
+      "item": [
+        {
+          "name": "Create connector",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credential_id\": \"{{connector_credential_id}}\",\n  \"credential_type\": \"netdocuments\",\n  \"siem_id\": \"{{connector_siem_id}}\",\n  \"company_id\": \"{{connector_company_id}}\",\n  \"cloud_connector_name\": \"QA Mock Connector\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Presenter status shape\", function () {",
+                  "    pm.expect(responseJson.status).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.eql(201);",
+                  "});",
+                  "pm.test(\"Presenter status message\", function () {",
+                  "    pm.expect(responseJson.status.message).to.have.string(\"Connector created\");",
+                  "});",
+                  "pm.test(\"data.uuid is actually the integer id (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('uuid');",
+                  "    pm.expect(responseJson.data).to.have.property('status');",
+                  "    pm.expect(responseJson.data.status).to.eql('deploying');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create connector (duplicate type+credential)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credential_id\": \"{{connector_duplicate_credential_id}}\",\n  \"credential_type\": \"netdocuments\",\n  \"siem_id\": \"{{connector_siem_id}}\",\n  \"company_id\": \"{{connector_company_id}}\",\n  \"cloud_connector_name\": \"QA Mock Connector (dup)\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"There is already a connector registered with same type and same credential\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create connector (invalid company)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credential_id\": \"{{connector_credential_id}}\",\n  \"credential_type\": \"netdocuments\",\n  \"siem_id\": \"{{connector_siem_id}}\",\n  \"company_id\": \"999999999\",\n  \"cloud_connector_name\": \"QA Mock Connector\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid Company\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit connector",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/{{connector_uuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "{{connector_uuid}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cloud_connector_name\": \"QA Mock Connector (renamed)\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Presenter status shape\", function () {",
+                  "    pm.expect(responseJson.status).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.eql(200);",
+                  "});",
+                  "pm.test(\"Presenter status message\", function () {",
+                  "    pm.expect(responseJson.status.message).to.have.string(\"Connector updated\");",
+                  "});",
+                  "pm.test(\"data has cloud_connector_name + uuid only\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('cloud_connector_name');",
+                  "    pm.expect(responseJson.data).to.have.property('uuid');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit connector (not found)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cloud_connector_name\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid Connector\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete connector (vijilan role)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/{{connector_uuid_to_delete}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "{{connector_uuid_to_delete}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"connector delete with success\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete connector (non-vijilan role -> 403)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/{{connector_uuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "{{connector_uuid}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{non_vijilan_bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"You don't have permission to perform this action.\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Enable / disable",
+      "item": [
+        {
+          "name": "Enable connector",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/enable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "enable"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{connector_uuid}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"connector enabled with success\");",
+                  "});",
+                  "pm.test(\"Full connector model returned\", function () {",
+                  "    pm.expect(responseJson.data.status).to.eql('online');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enable connector (still deploying -> blocked)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/enable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "enable"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{connector_uuid_deploying}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"deploying\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Disable connector",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vijilan/connectors/disable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vijilan",
+                "connectors",
+                "disable"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{connector_uuid}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"connector disabled with success\");",
+                  "});",
+                  "pm.test(\"Status is offline, not disabled\", function () {",
+                  "    pm.expect(responseJson.data.status).to.eql('offline');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "login_email",
+      "value": ""
+    },
+    {
+      "key": "login_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "two_factor_code",
+      "value": ""
+    },
+    {
+      "key": "bearer_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "connector_uuid",
+      "value": "11111111-1111-1111-1111-111111111111"
+    },
+    {
+      "key": "connector_uuid_to_delete",
+      "value": "33333333-3333-3333-3333-333333333333"
+    },
+    {
+      "key": "connector_uuid_deploying",
+      "value": "22222222-2222-2222-2222-222222222222"
+    },
+    {
+      "key": "connector_credential_id",
+      "value": "9001"
+    },
+    {
+      "key": "connector_duplicate_credential_id",
+      "value": "4421"
+    },
+    {
+      "key": "connector_siem_id",
+      "value": "1"
+    },
+    {
+      "key": "connector_company_id",
+      "value": "16504"
+    },
+    {
+      "key": "non_vijilan_bearer_token",
+      "value": "non_vijilan-sentinel"
+    }
+  ]
+}

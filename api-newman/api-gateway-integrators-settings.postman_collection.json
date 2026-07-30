@@ -1,0 +1,1367 @@
+{
+  "info": {
+    "_postman_id": "14a6d419-368c-4c09-b071-cae7afcf1703",
+    "name": "Aurora Core - API Gateway - Integrators (Settings)",
+    "description": "Covers api/v1/integrators/settings (IntegratorSettingsController) - the CRUD/config store for which PSA (Halo/Autotask/Freshservice/ConnectWise/Zendesk) a partner has connected: encrypted vendor credentials + a ticket-field-mapping config blob, one row per (partner_id, integrator_type). All routes use the ApiResponser {status,message,data} envelope. NOTE: `show` returns a filtered/whitelisted view (credentials minus secrets, config decorated with labels) while `update`'s response is the RAW unfiltered row (credentials as an encrypted JWE string, config as plain stored JSON) - this asymmetry is real backend behavior, not a mock bug, and is asserted explicitly below. `validate-credentials`/`statuses`/`fields`(with payload)/`store`/`update`(with config) all depend on a live vendor API call the mock cannot reproduce -- those are hardcoded plausible responses.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Login response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Login returns an access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    if (responseJson.data.two_factor_code) {",
+                  "        pm.collectionVariables.set('two_factor_code', responseJson.data.two_factor_code);",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"Login failure has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify MFA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/verify-mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "verify-mfa"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"two_factor_code\": \"{{two_factor_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Verify MFA response code is 200 or 500\", function () {",
+                  "    pm.expect([200, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Verify MFA returns access_token and refresh_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "        pm.expect(responseJson.data.refresh_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "} else {",
+                  "    pm.test(\"Verify MFA mismatch has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Refresh token response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Refresh returns a new access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Logout response code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Logout message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Logout with success!\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 validate-credentials",
+      "item": [
+        {
+          "name": "Validate Halo credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/validate-credentials",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "validate-credentials"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"payload\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data has valid + message\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('valid');",
+                  "    pm.expect(responseJson.data).to.have.property('message');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported integrator_type (hubspot)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/validate-credentials",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "validate-credentials"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"hubspot\",\n  \"payload\": {}\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid request\");",
+                  "});",
+                  "pm.test(\"Validator errors reference integrator_type\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('integrator_type');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payload missing required Halo fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/validate-credentials",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "validate-credentials"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"payload\": {}\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid payload for halo\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 statuses",
+      "item": [
+        {
+          "name": "List Halo statuses",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/statuses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "statuses"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"payload\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is a list of {id,name}\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 fields",
+      "item": [
+        {
+          "name": "Get fields (no payload, new integrator)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/fields",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "fields"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"partner_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Field-definition shape\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('config_fields');",
+                  "    pm.expect(responseJson.data).to.have.property('config_groups');",
+                  "    pm.expect(responseJson.data).to.have.property('credential_fields');",
+                  "    pm.expect(responseJson.data).to.have.property('is_new');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get fields (with payload, live options)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/fields",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "fields"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"partner_id\": 1,\n  \"payload\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"credential_fields present\", function () {",
+                  "    pm.expect(responseJson.data.credential_fields).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 get-integrator",
+      "item": [
+        {
+          "name": "Get integrator by partner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/get-integrator",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "get-integrator"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"partner_id\": \"{{settings_partner_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data has integrator\", function () {",
+                  "    pm.expect(responseJson.data.integrator).to.exist;",
+                  "    pm.expect(responseJson.data.integrator.credentials).to.exist;",
+                  "});",
+                  "if (responseJson.data.integrator && responseJson.data.integrator.id) {",
+                  "    pm.collectionVariables.set('settings_integrator_id', responseJson.data.integrator.id);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get integrator by partner (get_fields=true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/get-integrator",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "get-integrator"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"partner_id\": \"{{settings_partner_id}}\",\n  \"get_fields\": true\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data has integrator + fields\", function () {",
+                  "    pm.expect(responseJson.data.integrator).to.exist;",
+                  "    pm.expect(responseJson.data.fields).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get integrator by partner (not found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/get-integrator",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "get-integrator"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"partner_id\": 999999\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Integrator not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 store",
+      "item": [
+        {
+          "name": "Create integrator settings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_id\": \"{{settings_new_partner_id}}\",\n  \"integrator_type\": \"halo\",\n  \"credentials\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  },\n  \"config\": {\n    \"status_created\": 1,\n    \"status_escalated\": 2,\n    \"status_vijilan_escalated\": 3,\n    \"status_closed\": 4\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data has id\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('id');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create integrator settings (duplicate partner+type)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_id\": \"{{settings_partner_id}}\",\n  \"integrator_type\": \"halo\",\n  \"credentials\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  },\n  \"config\": {\n    \"status_created\": 1,\n    \"status_escalated\": 2,\n    \"status_vijilan_escalated\": 3,\n    \"status_closed\": 4\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Integrator settings already exist for this partner\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create integrator settings (missing required fields)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid request\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 show",
+      "item": [
+        {
+          "name": "Show integrator",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/{{settings_integrator_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "{{settings_integrator_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Safe integrator shape (no client_secret)\", function () {",
+                  "    pm.expect(responseJson.data.integrator).to.exist;",
+                  "    const creds = responseJson.data.integrator.credentials || {};",
+                  "    pm.expect(creds).to.not.have.property('client_secret');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show integrator (not found)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Integrator not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings \u2014 update",
+      "item": [
+        {
+          "name": "Update integrator status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/{{settings_integrator_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "{{settings_integrator_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"validated\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status and Updated message\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "    pm.expect(responseJson.message).to.eql(\"Updated\");",
+                  "});",
+                  "pm.test(\"Data is the flat, unfiltered integrator row\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('id');",
+                  "    pm.expect(responseJson.data).to.have.property('credentials');",
+                  "    pm.expect(responseJson.data).to.have.property('config');",
+                  "    pm.expect(responseJson.data.status).to.eql('validated');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update integrator (not found)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/settings/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "settings",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"validated\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Integrator not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "login_email",
+      "value": ""
+    },
+    {
+      "key": "login_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "two_factor_code",
+      "value": ""
+    },
+    {
+      "key": "bearer_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "halo_tenant_id",
+      "value": "mock-tenant"
+    },
+    {
+      "key": "halo_client_id",
+      "value": "mock-client"
+    },
+    {
+      "key": "halo_client_secret",
+      "value": "mock-secret"
+    },
+    {
+      "key": "halo_base_url",
+      "value": "https://halo.example.test"
+    },
+    {
+      "key": "settings_partner_id",
+      "value": "1"
+    },
+    {
+      "key": "settings_new_partner_id",
+      "value": "2"
+    },
+    {
+      "key": "settings_integrator_id",
+      "value": "1"
+    }
+  ]
+}

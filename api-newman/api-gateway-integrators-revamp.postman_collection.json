@@ -1,0 +1,1323 @@
+{
+  "info": {
+    "_postman_id": "ce8fec16-c2fb-4f01-b4f6-6da07ae5dd2d",
+    "name": "Aurora Core - API Gateway - Integrators (Revamp / internal)",
+    "description": "Covers api/v1/revamp (Revamp\\IssueSyncController, Revamp\\IntegratorResolveController) -- the internal, machine-to-machine half of a vendor-PSA <-> devmsp-backend ticket sync, called by the external vijilan-jobs service. Middleware is basicAuth ONLY (env vars BASIC_AUTH_USERNAME/BASIC_AUTH_PASSWORD, loose != comparison, falls back to literal defaults 'default_username'/'default_password' if unset -- a real fail-open risk) -- there is NO login/JWT flow for this group, unlike every other collection in this batch, so there's no Authentication folder here. There is also NO ApiResponser envelope anywhere in this controller pair -- every response is a raw response()->json(...), and there is almost no input validation (no $request->validate() calls at all) -- most malformed input silently no-ops or degrades rather than erroring; deliberately asserted below (e.g. an unknown issue/note id on the status/description update routes returns 200 {ok:true}, not a 404). See reports/KNOWN_ISSUES.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create from vendor",
+      "item": [
+        {
+          "name": "Create issue from vendor ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/from-vendor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "from-vendor"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"company_id\": \"{{revamp_company_id}}\",\n  \"partner_id\": \"{{revamp_partner_id}}\",\n  \"ticket_id\": 5001,\n  \"subject\": \"QA mock vendor ticket\",\n  \"description\": \"Created via contract test\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-01T00:00:00Z\",\n  \"issue_type_id\": 2,\n  \"sync_id_extra\": \"vendor-5001\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"201, raw JSON (no ApiResponser envelope -- this whole group never uses one)\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(responseJson).to.have.property('issue_id');",
+                  "    pm.expect(responseJson).to.have.property('issue_sync_id');",
+                  "});",
+                  "pm.collectionVariables.set('revamp_issue_id', responseJson.issue_id);",
+                  "pm.collectionVariables.set('revamp_issue_sync_id', responseJson.issue_sync_id);",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Status / description",
+      "item": [
+        {
+          "name": "Update issue status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"issue_sync_id\": \"{{revamp_issue_sync_id}}\",\n  \"status_name\": \"New\",\n  \"external_updated_at\": \"2026-01-02T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, {ok:true}\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.eql({ok: true});",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update issue status (unknown status_name)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"issue_sync_id\": \"{{revamp_issue_sync_id}}\",\n  \"status_name\": \"NotARealStatus\",\n  \"external_updated_at\": \"2026-01-02T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"404, {error:\\\"Status not found\\\"} -- the ONE real error branch in this whole group\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(responseJson.error).to.eql('Status not found');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update issue status (unknown issue id -> silent no-op, still 200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/999999999/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "999999999",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"issue_sync_id\": \"999999999\",\n  \"status_name\": \"New\",\n  \"external_updated_at\": \"2026-01-02T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Still 200 {ok:true} -- no existence check, 0 rows affected is not an error (real backend behavior)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.eql({ok: true});",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update issue description",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/description",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "description"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"issue_sync_id\": \"{{revamp_issue_sync_id}}\",\n  \"description\": \"Updated description via contract test\",\n  \"external_updated_at\": \"2026-01-02T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, {ok:true}\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.eql({ok: true});",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notes (idempotent upsert)",
+      "item": [
+        {
+          "name": "Upsert note (create -- new external_note_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_note_id\": \"vendor-note-1\",\n  \"content\": \"First sync of this note\",\n  \"author_name\": \"Vendor Agent\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, {note_id, skipped:false} -- created branch\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.skipped).to.eql(false);",
+                  "});",
+                  "pm.collectionVariables.set('revamp_note_id', responseJson.note_id);",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert note (update -- newer updated_at than stored)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_note_id\": \"vendor-note-1\",\n  \"content\": \"Edited content, newer than the stored version\",\n  \"author_name\": \"Vendor Agent\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-03T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, {note_id, skipped:false} -- updated branch\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.skipped).to.eql(false);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert note (skip -- stale/duplicate updated_at)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_note_id\": \"vendor-note-1\",\n  \"content\": \"This should be ignored, it's older than what's stored\",\n  \"author_name\": \"Vendor Agent\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, {note_id, skipped:true} -- every branch is 200, never an error\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.skipped).to.eql(true);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Note attachments",
+      "item": [
+        {
+          "name": "List pending note attachments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes/{{revamp_note_id}}/attachments/pending?integrator_type=halo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes",
+                "{{revamp_note_id}}",
+                "attachments",
+                "pending"
+              ],
+              "query": [
+                {
+                  "key": "integrator_type",
+                  "value": "halo"
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"external_id\": \"att-1\",\n    \"updated_at\": \"2026-01-01T00:00:00Z\"\n  },\n  {\n    \"external_id\": \"att-2\",\n    \"updated_at\": \"2026-01-01T00:00:00Z\"\n  }\n]",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, raw array of {external_id, needs_sync} -- not an object\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.be.an('array');",
+                  "    if (responseJson.length) pm.expect(responseJson[0]).to.have.property('needs_sync');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert note attachment (create)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes/{{revamp_note_id}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes",
+                "{{revamp_note_id}}",
+                "attachments"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_id\": \"att-1\",\n  \"filename\": \"screenshot.png\",\n  \"s3_path\": \"revamp/mock/att-1.png\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200 {ok:true} -- filename is accepted but never persisted (real backend quirk)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.eql({ok: true});",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert note attachment (update -- same external_id again)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/notes/{{revamp_note_id}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "notes",
+                "{{revamp_note_id}}",
+                "attachments"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_id\": \"att-1\",\n  \"filename\": \"screenshot-v2.png\",\n  \"s3_path\": \"revamp/mock/att-1-v2.png\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-04T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"200 {ok:true}\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Issue attachments",
+      "item": [
+        {
+          "name": "List pending issue attachments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/attachments/pending?integrator_type=halo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "attachments",
+                "pending"
+              ],
+              "query": [
+                {
+                  "key": "integrator_type",
+                  "value": "halo"
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"external_id\": \"issue-att-1\",\n    \"updated_at\": \"2026-01-01T00:00:00Z\"\n  }\n]",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, raw array of {external_id, needs_sync}\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert issue attachment (create)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/issues/{{revamp_issue_id}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "issues",
+                "{{revamp_issue_id}}",
+                "attachments"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"external_id\": \"issue-att-1\",\n  \"filename\": \"log.txt\",\n  \"s3_path\": \"revamp/mock/issue-att-1.txt\",\n  \"created_at\": \"2026-01-01T00:00:00Z\",\n  \"updated_at\": \"2026-01-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"200 {ok:true}\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Integrator resolve",
+      "item": [
+        {
+          "name": "Resolve integrator (new issue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/integrators/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "integrators",
+                "resolve"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"client_id\": \"{{revamp_client_id}}\",\n  \"ticket_id\": 9999\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, is_new:true\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.is_new).to.eql(true);",
+                  "    pm.expect(responseJson.credentials).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve integrator (existing issue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/integrators/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "integrators",
+                "resolve"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"client_id\": \"{{revamp_client_id}}\",\n  \"ticket_id\": 5001\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"200, is_new:false with issue_id/issue_sync_id\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.is_new).to.eql(false);",
+                  "    pm.expect(responseJson).to.have.property('issue_id');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve integrator (unsupported integrator_type)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/integrators/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "integrators",
+                "resolve"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"zendesk\",\n  \"client_id\": \"{{revamp_client_id}}\",\n  \"ticket_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"404, {error:\\\"Unsupported integrator type\\\"} -- freshservice/connectwise/zendesk/hubspot exist in the enum but have no resolver here\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(responseJson.error).to.eql('Unsupported integrator type');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve integrator (no matching Integrator config)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/integrators/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "integrators",
+                "resolve"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"client_id\": \"no-such-client\",\n  \"ticket_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"404, {error:\\\"Integrator not found\\\"}\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(responseJson.error).to.eql('Integrator not found');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resolve integrator (no matching CwCompany)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/revamp/integrators/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "revamp",
+                "integrators",
+                "resolve"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{BASIC_AUTH_USERNAME}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{BASIC_AUTH_PASSWORD}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"integrator_type\": \"halo\",\n  \"client_id\": \"{{revamp_client_id_no_company}}\",\n  \"ticket_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"404, {error:\\\"Company not found\\\"}\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(responseJson.error).to.eql('Company not found');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "BASIC_AUTH_USERNAME",
+      "value": ""
+    },
+    {
+      "key": "BASIC_AUTH_PASSWORD",
+      "value": ""
+    },
+    {
+      "key": "revamp_company_id",
+      "value": "16504"
+    },
+    {
+      "key": "revamp_partner_id",
+      "value": "1"
+    },
+    {
+      "key": "revamp_client_id",
+      "value": "1"
+    },
+    {
+      "key": "revamp_client_id_no_company",
+      "value": "999999999"
+    },
+    {
+      "key": "revamp_issue_id",
+      "value": ""
+    },
+    {
+      "key": "revamp_issue_sync_id",
+      "value": ""
+    },
+    {
+      "key": "revamp_note_id",
+      "value": ""
+    }
+  ]
+}

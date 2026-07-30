@@ -1,0 +1,2789 @@
+{
+  "info": {
+    "_postman_id": "a9f74dab-633a-4b8d-a456-0fd87c7df623",
+    "name": "Aurora Core - API Gateway - Tickets",
+    "description": "Covers api/v1/tickets (TicketController, TicketNoteController, ContainmentController, AttachmentController, DetectionController) -- the largest and most quirk-heavy group in this batch. THREE things to know before reading the assertions: (1) most Ticket-module endpoints pass a plain array (not a ResponseInterface) into successResponse()/errorResponse(), so on success the real payload is DOUBLE-NESTED (outer {status,message,data} wraps an inner {status:{code,message},data,meta}), and on error the ENTIRE nested array becomes `message` while `data` is null and the HTTP code is always forced to 500 regardless of the real inner status -- see assert_double_nested_success/error in the shared test-helper patterns; (2) several intended 404/403/400 branches (ticket not found, wrong role, reopen-not-closed, resync-wrong-origin, invalid bookmark body) are actually UNCAUGHT plain PHP Exceptions with no custom Laravel render, so they surface as a raw 500 with no envelope at all, never the intended status code -- `updateResolutionClassification` is the one action endpoint that gets this right (real 404/422 via ApiResponser); (3) containment routes (block/unblock/revoke-user) DO pass a real ResponseInterface on success (correct message/data), but still force any error branch to HTTP 500, discarding the real 400 -- except a missing O365 credential, which throws ModelNotFoundException and IS auto-mapped by Laravel to a genuine 404. None of this is smoothed over below; every quirk above has a dedicated, explained assertion. See reports/KNOWN_ISSUES.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Login response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Login returns an access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    if (responseJson.data.two_factor_code) {",
+                  "        pm.collectionVariables.set('two_factor_code', responseJson.data.two_factor_code);",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"Login failure has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify MFA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/verify-mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "verify-mfa"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"two_factor_code\": \"{{two_factor_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Verify MFA response code is 200 or 500\", function () {",
+                  "    pm.expect([200, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Verify MFA returns access_token and refresh_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "        pm.expect(responseJson.data.refresh_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "} else {",
+                  "    pm.test(\"Verify MFA mismatch has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Refresh token response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Refresh returns a new access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Logout response code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Logout message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Logout with success!\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "List / filters / export",
+      "item": [
+        {
+          "name": "Get all tickets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?limit=25&page=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"Ticket object field list\", function () {",
+                  "    const t = responseJson.data.data[0];",
+                  "    if (t) {",
+                  "        pm.expect(t).to.have.property('id');",
+                  "        pm.expect(t).to.have.property('status_name');",
+                  "        pm.expect(t).to.have.property('quick_action');",
+                  "    }",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get all tickets (role not permitted)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{unauthorized_role_bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"unauthorized\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export tickets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "export"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Export file generated successfully\");",
+                  "});",
+                  "pm.test(\"Data is a bare S3 URL string, not the ticket-array shape\", function () {",
+                  "    pm.expect(responseJson.data).to.be.a('string');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get ticket filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/filters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "filters"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"status/team/type/severity/Open date/company groups\", function () {",
+                  "    const names = responseJson.data.map(g => g.name);",
+                  "    ['status','team','type','severity','company'].forEach(n => pm.expect(names).to.include(n));",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get resolution classification options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/resolution-classification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "resolution-classification"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"5 {value,label} options\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array').with.lengthOf(5);",
+                  "    pm.expect(responseJson.data[0]).to.have.property('value');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Create / detail / assigned-to",
+      "item": [
+        {
+          "name": "Create ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/action/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "action",
+                "create"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"QA mock ticket subject\",\n  \"description\": \"QA mock ticket description, min 10 chars.\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Always HTTP 200, even though the inner presenter says 201 (real backend quirk)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "    pm.expect(responseJson.data.status.code).to.eql(201);",
+                  "});",
+                  "if (responseJson.data.data && responseJson.data.data.id) {",
+                  "    pm.collectionVariables.set('tickets_ticket_id', responseJson.data.data.id);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create ticket (company not found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/action/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "action",
+                "create"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_id\": 999999999,\n  \"subject\": \"QA mock ticket subject\",\n  \"description\": \"QA mock ticket description.\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Company not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get ticket detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"Detail adds description (list omits it)\", function () {",
+                  "    pm.expect(responseJson.data.data).to.have.property('description');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get ticket detail (not found -> uncaught, real 500 not 404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "999999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"Uncaught plain Exception -> raw Laravel 500, not the intended status code / envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get ticket assigned-to options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/assigned_to",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "assigned_to"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"SOC/Partner/Subscriber groups\", function () {",
+                  "    const names = responseJson.data.map(g => g.name);",
+                  "    ['SOC','Partner','Subscriber'].forEach(n => pm.expect(names).to.include(n));",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ticket actions",
+      "item": [
+        {
+          "name": "Assign ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/assigned",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "assigned"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team_id\": 4,\n  \"uid\": 1,\n  \"full_name\": \"QA Mock User\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Convert ticket to incident",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/incident",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "incident"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start investigation",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/investigation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "investigation"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resync ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/resync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "resync"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resync ticket (portalManually origin -> blocked, but forced 500 not 400)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_manual_origin_ticket_id}}/action/resync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_manual_origin_ticket_id}}",
+                "action",
+                "resync"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Ticket not synchronized\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bookmark ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/bookmark",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "bookmark"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"watchlist\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bookmark ticket (invalid body -> caught by broad catch, 500 not 422)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/bookmark",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "bookmark"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"The given data was invalid.\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reopen ticket (must currently be Closed, status_id=6)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_closed_ticket_id}}/action/reopen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_closed_ticket_id}}",
+                "action",
+                "reopen"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reopen ticket (not Closed -> blocked, but forced 500 not 400)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/reopen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "reopen"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Action not accepted\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update resolution classification (the one correctly-coded action endpoint)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/resolution-classification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "resolution-classification"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolution_classification\": \"malicious\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Single-envelope shape (not double-nested), real 200\", function () {",
+                  "    pm.expect(responseJson.data).to.eql({resolution_classification: 'malicious'});",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update resolution classification (invalid value -> real 422)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/resolution-classification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "resolution-classification"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolution_classification\": \"not_a_real_value\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Real 422 via ApiResponser (correctly coded, unlike its siblings)\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update resolution classification (ticket not found -> real 404)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/999999999/action/resolution-classification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "999999999",
+                "action",
+                "resolution-classification"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolution_classification\": \"malicious\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Ticket not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Containment (O365)",
+      "item": [
+        {
+          "name": "Block user (containment)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/block-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "block-user"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"user-object-id\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"User disabled\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Block user (already disabled -> real 400 collapsed to 500)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/block-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "block-user"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"{{tickets_already_disabled_user_id}}\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"already disabled\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Block user (no office365 credential for company -> real 404)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/block-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "block-user"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"user-object-id\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id_no_o365}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"ModelNotFoundException IS auto-mapped by Laravel -- a genuine 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Block user (wrong role -> throw_unless is uncaught, real 403 collapses to 500)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/block-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "block-user"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{non_soc_bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"user-object-id\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"Uncaught plain Exception -> raw Laravel 500, not the intended status code / envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unblock user (containment)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/unblock-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "unblock-user"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"user-object-id\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"User enabled\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke user session (containment)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/containment/revoke-session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "containment",
+                "revoke-session"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justification\": \"Suspicious activity detected on this account, containing per SOC runbook.\",\n  \"user_email\": \"user@example.com\",\n  \"user_id\": \"user-object-id\",\n  \"credential_type\": \"office365\",\n  \"company_id\": \"{{tickets_company_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"sessions revoked\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search user (containment lookup)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/containment/search-user?credential_type=office365&company_id={{tickets_company_id}}&criteria=user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "containment",
+                "search-user"
+              ],
+              "query": [
+                {
+                  "key": "credential_type",
+                  "value": "office365"
+                },
+                {
+                  "key": "company_id",
+                  "value": "{{tickets_company_id}}"
+                },
+                {
+                  "key": "criteria",
+                  "value": "user"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"Data is a list of {id,name,email,principal,department,enabled}\", function () {",
+                  "    const rows = responseJson.data.data;",
+                  "    if (rows.length) pm.expect(rows[0]).to.have.property('email');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notes",
+      "item": [
+        {
+          "name": "Add ticket note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/note",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "note"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privacy\": false,\n  \"description\": \"QA mock note, at least ten characters.\",\n  \"type\": \"note\",\n  \"action\": \"note\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"data.data.issueNote is the new note id\", function () {",
+                  "    pm.expect(responseJson.data.data).to.have.property('issueNote');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add ticket note (role not permitted)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/action/note",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "action",
+                "note"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{unauthorized_role_bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privacy\": false,\n  \"description\": \"QA mock note, at least ten characters.\",\n  \"type\": \"note\",\n  \"action\": \"note\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"unauthorized\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bulk add ticket note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/bulk/action/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "bulk",
+                "action",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket_id\": [\n    \"{{tickets_ticket_id}}\"\n  ],\n  \"privacy\": false,\n  \"description\": \"QA mock bulk note, ten+ chars.\",\n  \"type\": \"note\",\n  \"action\": \"note\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Always 200 -- per-ticket outcome is nested in data[]\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get all notes for ticket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"Note shape\", function () {",
+                  "    const notes = responseJson.data.data;",
+                  "    if (notes.length) {",
+                  "        pm.expect(notes[0]).to.have.property('note');",
+                  "        pm.expect(notes[0]).to.have.property('author');",
+                  "        pm.expect(notes[0]).to.have.property('attachments');",
+                  "    }",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Attachments",
+      "item": [
+        {
+          "name": "Get ticket attachments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "attachments"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Get all attachments successfully\");",
+                  "});",
+                  "pm.test(\"Data is a list of {id,name} (never a not-found error -- dead branch)\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download ticket attachment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/attachments/{{tickets_attachment_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "attachments",
+                "{{tickets_attachment_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Get attachment successfully\");",
+                  "});",
+                  "pm.test(\"Data is a short-lived signed S3 URL, not a binary stream\", function () {",
+                  "    pm.expect(responseJson.data).to.be.a('string');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download ticket attachment (not found)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/attachments/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "attachments",
+                "999999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(500); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Unable to get attachment\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download ticket note attachment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/notes/attachments/{{tickets_note_attachment_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "notes",
+                "attachments",
+                "{{tickets_note_attachment_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Get attachment successfully\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Attach file to ticket note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/notes/{{tickets_note_id}}/action/attach",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "notes",
+                "{{tickets_note_id}}",
+                "action",
+                "attach"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organization_name\": \"QA Mock Org\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is a list of raw IssueNoteAttachment rows (S3 key, not a URL)\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Detections",
+      "item": [
+        {
+          "name": "Get detections header for ticket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/detections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "detections"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"pattern_hash is the join key for the drill-down/export routes\", function () {",
+                  "    const rows = responseJson.data.data;",
+                  "    if (rows.length) pm.expect(rows[0]).to.have.property('pattern_hash');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get detection events by pattern hash",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/detections/{{tickets_pattern_hash}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "detections",
+                "{{tickets_pattern_hash}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Outer envelope: Success, HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Inner double-nested presenter envelope (real backend quirk, not a mock bug)\", function () {",
+                  "    pm.expect(responseJson.data.status).to.exist;",
+                  "    pm.expect(responseJson.data.status.code).to.eql(200);",
+                  "    pm.expect(responseJson.data.data).to.exist;",
+                  "});",
+                  "pm.test(\"header + items, open schema (pass-through from Humio/Aurora)\", function () {",
+                  "    pm.expect(responseJson.data.data).to.have.property('header');",
+                  "    pm.expect(responseJson.data.data).to.have.property('items');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export detection events (bare URL string, no JSON envelope at all)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{tickets_ticket_id}}/detections/{{tickets_pattern_hash}}/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "{{tickets_ticket_id}}",
+                "detections",
+                "{{tickets_pattern_hash}}",
+                "export"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"200, plain-text/html body -- NOT JSON, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    let isJson = true;",
+                  "    try { pm.response.json(); } catch (e) { isJson = false; }",
+                  "    pm.expect(isJson).to.eql(false);",
+                  "    pm.expect(pm.response.text()).to.contain('http');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "login_email",
+      "value": ""
+    },
+    {
+      "key": "login_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "two_factor_code",
+      "value": ""
+    },
+    {
+      "key": "bearer_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "tickets_ticket_id",
+      "value": "1"
+    },
+    {
+      "key": "tickets_closed_ticket_id",
+      "value": "2"
+    },
+    {
+      "key": "tickets_manual_origin_ticket_id",
+      "value": "3"
+    },
+    {
+      "key": "tickets_company_id",
+      "value": "16504"
+    },
+    {
+      "key": "tickets_company_id_no_o365",
+      "value": "16505"
+    },
+    {
+      "key": "tickets_already_disabled_user_id",
+      "value": "already-disabled-user"
+    },
+    {
+      "key": "tickets_attachment_id",
+      "value": "1"
+    },
+    {
+      "key": "tickets_note_attachment_id",
+      "value": "1"
+    },
+    {
+      "key": "tickets_note_id",
+      "value": "1"
+    },
+    {
+      "key": "tickets_pattern_hash",
+      "value": "mockpatternhash1"
+    },
+    {
+      "key": "unauthorized_role_bearer_token",
+      "value": "unauthorized-sentinel"
+    },
+    {
+      "key": "non_soc_bearer_token",
+      "value": "non_soc-sentinel"
+    }
+  ]
+}

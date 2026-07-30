@@ -1,0 +1,55 @@
+{
+  "name": "qa-use-case",
+  "version": "1.0.0",
+  "description": "In software develop, one of the biggest dificulties is to guarantee that every stakeholder involved - business, developers and QA - to have the same understanting of what needs to be implemented. Many times, the software requirements are misinterpreted, leading to rework, bugs and outdated documentation.",
+  "main": "index.js",
+  "scripts": {
+    "test:ui": "cucumber-js -c config/cucumber.js --profile ui",
+    "test:api": "cucumber-js -c config/cucumber.js --profile api",
+    "test:smoke": "cucumber-js -c config/cucumber.js --profile smoke",
+    "test:jobs": "cucumber-js features/jobs --require features/step-definitions",
+    "test:tag": "cucumber-js -c config/cucumber.js --tags",
+    "test:playwright": "npx playwright test",
+    "test:docker": "docker compose run --rm playwright",
+    "test:docker:build": "docker compose build",
+    "test:azure-validation":"npx playwright test vijilan/credentials/credentials-azure-application.spec.js --headed --trace on --project chromium --workers=1",
+    "test:all": "npm run test:ui && npm run test:api && npm run test:jobs",
+    "test": "cucumber-js -c cucumber.js",
+    "test:sample": "cucumber-js features/sample-test.feature",
+    "test:login": "cucumber-js --tags @login --require features/step-definitions",
+    "test:api-newman": "node api-newman/run-collection.js",
+    "mock:api-gateway": "node api-newman/mock-server/server.js",
+    "test:api-newman:mock": "MOCK_ACME_EMAIL=acme@example.test MOCK_ACME_PASSWORD=acme-password MOCK_ADMIN_EMAIL=admin@example.test MOCK_ADMIN_PASSWORD=admin-password API_GATEWAY_BASE_URL=http://localhost:4010 API_GATEWAY_ACME_EMAIL=acme@example.test API_GATEWAY_ACME_PASSWORD=acme-password API_GATEWAY_ADMIN_EMAIL=admin@example.test API_GATEWAY_ADMIN_PASSWORD=admin-password node api-newman/mock-server/run-against-mock.js",
+    "mock:other-endpoints": "node api-newman/mock-server/other-endpoints-server.js",
+    "test:api-newman:other:mock": "node api-newman/mock-server/run-other-against-mock.js",
+    "crawl": "node playwright/crawler/crawler.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@bitbucket.org/vijilan_nt/qa-use-case.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://bitbucket.org/vijilan_nt/qa-use-case/issues"
+  },
+  "homepage": "https://bitbucket.org/vijilan_nt/qa-use-case#readme",
+  "devDependencies": {
+    "@cucumber/cucumber": "^12.5.0",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.9.0",
+    "cypress": "^15.2.0",
+    "multiple-cucumber-html-reporter": "^3.0.0",
+    "newman": "^6.2.2",
+    "newman-reporter-htmlextra": "^1.23.1",
+    "playwright": "^1.56.1"
+  },
+  "dependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.9.0",
+    "cypress": "^15.2.0",
+    "dotenv": "^17.2.3",
+    "playwright": "^1.56.1"
+  }
+}

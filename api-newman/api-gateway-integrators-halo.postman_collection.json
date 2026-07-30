@@ -1,0 +1,509 @@
+{
+  "info": {
+    "_postman_id": "aad73f3e-f3fe-4b85-b009-d69a7a374284",
+    "name": "Aurora Core - API Gateway - Integrators (Halo)",
+    "description": "Covers api/v1/integrators/halo (HaloIntegratorController). Grounded in app/Http/Controllers/v1/Integrators/HaloIntegratorController.php, app/Services/Integrators/Validation/IntegratorValidationFactory.php, app/Services/Integrators/Vendors/Halo/*. All routes go through the ApiResponser trait ({status,message,data}); 2-stage validation (outer request shape, then vendor-specific payload rules) is faithfully reproduced in the mock. The real controller makes two live HTTP calls to HaloPSA (OAuth token, then GET /api/Client) that a mock cannot reproduce -- those responses are hardcoded plausible shapes, not vendor-verified.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Login response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Login returns an access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    if (responseJson.data.two_factor_code) {",
+                  "        pm.collectionVariables.set('two_factor_code', responseJson.data.two_factor_code);",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"Login failure has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify MFA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/verify-mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "verify-mfa"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"two_factor_code\": \"{{two_factor_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Verify MFA response code is 200 or 500\", function () {",
+                  "    pm.expect([200, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Verify MFA returns access_token and refresh_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "        pm.expect(responseJson.data.refresh_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "} else {",
+                  "    pm.test(\"Verify MFA mismatch has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Refresh token response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Refresh returns a new access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Logout response code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Logout message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Logout with success!\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Halo \u2014 clients",
+      "item": [
+        {
+          "name": "List Halo clients",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/halo/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "halo",
+                "clients"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_id\": 1,\n  \"payload\": {\n    \"tenant_id\": \"{{halo_tenant_id}}\",\n    \"client_id\": \"{{halo_client_id}}\",\n    \"client_secret\": \"{{halo_client_secret}}\",\n    \"base_url\": \"{{halo_base_url}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is a list of {id,name}\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "    if (responseJson.data.length) {",
+                  "        pm.expect(responseJson.data[0]).to.have.property('id');",
+                  "        pm.expect(responseJson.data[0]).to.have.property('name');",
+                  "    }",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing partner_id/payload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/halo/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "halo",
+                "clients"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid request\");",
+                  "});",
+                  "pm.test(\"Validator errors reference partner_id and payload\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('partner_id');",
+                  "    pm.expect(responseJson.data).to.have.property('payload');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payload missing required Halo fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/integrators/halo/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "integrators",
+                "halo",
+                "clients"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_id\": 1,\n  \"payload\": {}\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Invalid payload for halo\");",
+                  "});",
+                  "pm.test(\"Validator errors reference Halo payload fields\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('tenant_id');",
+                  "    pm.expect(responseJson.data).to.have.property('client_id');",
+                  "    pm.expect(responseJson.data).to.have.property('client_secret');",
+                  "    pm.expect(responseJson.data).to.have.property('base_url');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "login_email",
+      "value": ""
+    },
+    {
+      "key": "login_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "two_factor_code",
+      "value": ""
+    },
+    {
+      "key": "bearer_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "halo_tenant_id",
+      "value": "mock-tenant"
+    },
+    {
+      "key": "halo_client_id",
+      "value": "mock-client"
+    },
+    {
+      "key": "halo_client_secret",
+      "value": "mock-secret"
+    },
+    {
+      "key": "halo_base_url",
+      "value": "https://halo.example.test"
+    }
+  ]
+}

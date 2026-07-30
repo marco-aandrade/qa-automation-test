@@ -1,0 +1,1926 @@
+{
+  "info": {
+    "_postman_id": "dbd65e5e-d881-43dc-82c8-0c93e26a891a",
+    "name": "Aurora Core - API Gateway - Companies",
+    "description": "Covers api/v1/companies (CompanyController + CommunicationPlanController + PolicyController). ApiResponser {status,message,data} envelope throughout, EXCEPT: Laravel's native 422 on $this->validate() failures, and PolicyController's presenter-double-wrap for add-product errors. Real backend bugs preserved deliberately as failing/atypical assertions (these are regressions to catch, not mock mistakes to smooth over): getById has no null-check and crashes with a raw 500 for an unknown company id instead of a clean 404; addProduct's error branch nests the whole {status,data,meta} object into `message` and sets `data` to null; updateTerm contains a live dd($partner) that halts the request with a var_dump instead of ever returning JSON (flagged, not silently modeled as working); ALL 5 PolicyController routes currently 500 with a raw, non-enveloped error because PolicyService is missing methods the controller calls (regression from commit c83cd599 -- see reports/KNOWN_ISSUES.md for the pre-regression contract in case that's ever restored).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Login response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Login returns an access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('access_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    if (responseJson.data.two_factor_code) {",
+                  "        pm.collectionVariables.set('two_factor_code', responseJson.data.two_factor_code);",
+                  "    }",
+                  "} else {",
+                  "    pm.test(\"Login failure has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify MFA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/verify-mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "verify-mfa"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"two_factor_code\": \"{{two_factor_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Verify MFA response code is 200 or 500\", function () {",
+                  "    pm.expect([200, 500]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Verify MFA returns access_token and refresh_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "        pm.expect(responseJson.data.refresh_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "} else {",
+                  "    pm.test(\"Verify MFA mismatch has Error envelope\", function () {",
+                  "        pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "    });",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Refresh token response code is 200 or 401\", function () {",
+                  "    pm.expect([200, 401]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Refresh returns a new access_token\", function () {",
+                  "        pm.expect(responseJson.data.access_token).to.exist;",
+                  "    });",
+                  "    pm.collectionVariables.set('bearer_token', responseJson.data.access_token);",
+                  "    pm.collectionVariables.set('refresh_token', responseJson.data.refresh_token);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Logout response code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Logout message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Logout with success!\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "List / filters / export",
+      "item": [
+        {
+          "name": "Get all companies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is a list of company summaries\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "    if (responseJson.data.length) pm.expect(responseJson.data[0]).to.have.property('company_id');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export companies list (sync S3)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/list/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "list",
+                "export"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Export file generated successfully\");",
+                  "});",
+                  "pm.test(\"Data is a bare signed S3 URL\", function () {",
+                  "    pm.expect(responseJson.data).to.be.a('string');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get companies with filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/list?page=1&per_page=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "list"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"items[].contracts + quick_action + pagination\", function () {",
+                  "    const items = responseJson.data.items;",
+                  "    pm.expect(responseJson.data.pagination).to.have.property('total');",
+                  "    if (items.length) {",
+                  "        pm.expect(items[0]).to.have.property('contracts');",
+                  "        pm.expect(items[0]).to.have.property('quick_action');",
+                  "    }",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get company filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/filters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "filters"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"companies + contract_stages groups\", function () {",
+                  "    pm.expect(responseJson.data.companies).to.be.an('array');",
+                  "    pm.expect(responseJson.data.contract_stages).to.be.an('array');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get companies with dashboard template totals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/list/dashboard-templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "list",
+                "dashboard-templates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is a list with total_dashboard_templates\", function () {",
+                  "    pm.expect(responseJson.data).to.be.an('array');",
+                  "    if (responseJson.data.length) pm.expect(responseJson.data[0]).to.have.property('total_dashboard_templates');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Detail / export-data / partners / products",
+      "item": [
+        {
+          "name": "Get company by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Company resource fields + eager-loaded contracts\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('company_id');",
+                  "    pm.expect(responseJson.data).to.have.property('company_identify');",
+                  "    pm.expect(responseJson.data).to.have.property('contracts');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get company by id (unknown id -> real backend crashes, non-envelope 500)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "999999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"Uncaught null->contracts dereference surfaces as a raw 500 (real bug, not modeled as a clean 404)\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export company data (async Aurora)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/export-data",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "export-data"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"A notification will be sent\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export company data (no active contract)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id_no_contract}}/export-data",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id_no_contract}}",
+                "export-data"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"no active contract\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get company partner by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/partners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "partners"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get products by company id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "products"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Data is {name:'products', children:{...}}\", function () {",
+                  "    pm.expect(responseJson.data.name).to.eql('products');",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add product / request cancel / update term / switch auto-renew",
+      "item": [
+        {
+          "name": "Add product to company",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/add-product",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "add-product"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"family\": \"ti\",\n  \"term\": 12,\n  \"plan\": \"essential\",\n  \"origin\": \"portalManually\",\n  \"asset_type\": [\n    \"server\"\n  ],\n  \"asset_item\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Presenter status shape\", function () {",
+                  "    pm.expect(responseJson.status).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.exist;",
+                  "    pm.expect(responseJson.status.code).to.eql(200);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add product (failure -- real bug: nested payload lands in message, not data)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id_no_contract}}/add-product",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id_no_contract}}",
+                "add-product"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"family\": \"ti\",\n  \"term\": 12,\n  \"plan\": \"essential\",\n  \"origin\": \"portalManually\",\n  \"asset_type\": [\n    \"server\"\n  ],\n  \"asset_item\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"500 with the nested {status,data,meta} object as message and data:null\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "    pm.expect(responseJson.status).to.eql('Error');",
+                  "    pm.expect(responseJson.message).to.be.an('object');",
+                  "    pm.expect(responseJson.data).to.eql(null);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Request cancel contract",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/request-cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "request-cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pricing\": true,\n  \"service_problem\": false,\n  \"end_customer_canceled\": false,\n  \"score\": 7,\n  \"reason\": \"Budget constraints\",\n  \"export_data\": false\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Contract cancelation requested\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update contract term (real backend bug: dd() halts the request, no JSON)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/update-term",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "update-term"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"GeneratePDFRepository::update() contains a live dd($partner) -- var_dump output, not JSON\", function () {",
+                  "    pm.expect(pm.response.text()).to.not.equal('');",
+                  "    let isJson = true;",
+                  "    try { pm.response.json(); } catch (e) { isJson = false; }",
+                  "    pm.expect(isJson).to.eql(false);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch auto-renew",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/switch-auto-renew",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "switch-auto-renew"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"switch\": 0\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Switch of auto renew executed\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch auto-renew (term < 12 -> blocked)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id_short_term}}/switch-auto-renew",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id_short_term}}",
+                "switch-auto-renew"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"switch\": 1\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Only annual terms are allowed\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Communication Plan",
+      "item": [
+        {
+          "name": "Get communication plan users (proxied to Portal)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/communication-plan/users?company_id={{companies_company_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "communication-plan",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "company_id",
+                  "value": "{{companies_company_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get communication plan by company (none exists)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/communication-plan/{{companies_company_id_no_contract}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "communication-plan",
+                "{{companies_company_id_no_contract}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"communication plan not exists\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create communication plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/communication-plan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "communication-plan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_point_contact\": \"partner\",\n  \"notification_list\": [\n    1,\n    2\n  ],\n  \"emergency_contacts\": [\n    {\n      \"contact_type\": 0,\n      \"emergency_contacts\": 1\n    }\n  ],\n  \"after_hours_protocol\": \"Call the on-call number.\",\n  \"weekend_holidays_protocol\": \"Email support@vijilan.com.\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Communication Plan was created\");",
+                  "});",
+                  "pm.test(\"Presenter field name typo is real (createddUser), preserved deliberately\", function () {",
+                  "    pm.expect(responseJson.data).to.have.property('createddUser');",
+                  "});",
+                  "if (responseJson.data && responseJson.data.id) {",
+                  "    pm.collectionVariables.set('companies_communication_plan_id', responseJson.data.id);",
+                  "}",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create communication plan (already exists)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/communication-plan",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "communication-plan"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_point_contact\": \"partner\",\n  \"notification_list\": [\n    1\n  ],\n  \"emergency_contacts\": [\n    {\n      \"contact_type\": 0,\n      \"emergency_contacts\": 1\n    }\n  ],\n  \"after_hours_protocol\": \"x\",\n  \"weekend_holidays_protocol\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"A Communication Plan already exist for this company\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update communication plan",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/communication-plan/{{companies_communication_plan_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "communication-plan",
+                "{{companies_communication_plan_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_point_contact\": \"subscriber\",\n  \"notification_list\": [\n    1\n  ],\n  \"emergency_contacts\": [\n    {\n      \"contact_type\": 1,\n      \"emergency_contacts\": 2\n    }\n  ],\n  \"after_hours_protocol\": \"Updated protocol.\",\n  \"weekend_holidays_protocol\": \"Updated protocol.\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Communication Plan was updated\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update communication plan (mismatched company/plan id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/communication-plan/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "communication-plan",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_point_contact\": \"subscriber\",\n  \"notification_list\": [\n    1\n  ],\n  \"emergency_contacts\": [\n    {\n      \"contact_type\": 1,\n      \"emergency_contacts\": 2\n    }\n  ],\n  \"after_hours_protocol\": \"x\",\n  \"weekend_holidays_protocol\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code error\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Response has Error status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Error\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.eql(\"Communication Plan not found\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get communication plan by id (message literally says 'was updated' even for a GET -- real bug)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/communication-plan/{{companies_communication_plan_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "communication-plan",
+                "{{companies_communication_plan_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "const responseJson = pm.response.json();",
+                  "pm.test(\"Response status code success\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Response has Success status\", function () {",
+                  "    pm.expect(responseJson.status).to.eql(\"Success\");",
+                  "});",
+                  "pm.test(\"Response message\", function () {",
+                  "    pm.expect(responseJson.message).to.have.string(\"Communication Plan was updated\");",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Policies (KNOWN BROKEN -- see KNOWN_ISSUES.md)",
+      "item": [
+        {
+          "name": "Get policy filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/policies/filters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "policies",
+                "filters"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"PolicyService is missing the methods this controller calls (regression from commit c83cd599) -- every route 500s raw, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get policies with filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/policies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "policies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"PolicyService is missing the methods this controller calls (regression from commit c83cd599) -- every route 500s raw, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get policy by DUC id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/policies/duc/{{companies_duc_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "policies",
+                "duc",
+                "{{companies_duc_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"PolicyService is missing the methods this controller calls (regression from commit c83cd599) -- every route 500s raw, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get policy history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/policies/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "policies",
+                "history"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"PolicyService is missing the methods this controller calls (regression from commit c83cd599) -- every route 500s raw, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Request policy change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companies_company_id}}/policies/duc/{{companies_duc_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companies_company_id}}",
+                "policies",
+                "duc",
+                "{{companies_duc_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{bearer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"detections\": [\n    {\n      \"id\": 1,\n      \"enabled\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "packages": {},
+                "exec": [
+                  "(function () {",
+                  "pm.test(\"PolicyService is missing the methods this controller calls (regression from commit c83cd599) -- every route 500s raw, no ApiResponser envelope\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "})();"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "login_email",
+      "value": ""
+    },
+    {
+      "key": "login_password",
+      "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "two_factor_code",
+      "value": ""
+    },
+    {
+      "key": "bearer_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "companies_company_id",
+      "value": "16504"
+    },
+    {
+      "key": "companies_company_id_no_contract",
+      "value": "16505"
+    },
+    {
+      "key": "companies_company_id_short_term",
+      "value": "16506"
+    },
+    {
+      "key": "companies_communication_plan_id",
+      "value": "1"
+    },
+    {
+      "key": "companies_duc_id",
+      "value": "1"
+    }
+  ]
+}

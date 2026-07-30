@@ -1,0 +1,20 @@
+services:
+  playwright:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Share the host network so localhost:13000, :8000, etc. resolve to the running stack
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      # Live-mount project files (edits take effect without rebuild)
+      - .:/app
+      # Preserve the container's node_modules (linux binaries) over the host mount
+      - playwright_node_modules:/app/node_modules
+      # Reports land on the host for easy viewing
+      - ./playwright-report:/app/playwright-report
+      - ./test-results:/app/test-results
+
+volumes:
+  playwright_node_modules:

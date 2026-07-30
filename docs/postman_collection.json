@@ -1,0 +1,22 @@
+{
+  "info": {
+    "name": "Praxis API Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Get Usage",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/tenants/1/usage"
+      }
+    },
+    {
+      "name": "Invalid Endpoint",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/invalid"
+      }
+    }
+  ]
+}

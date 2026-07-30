@@ -1,0 +1,3 @@
+client,name,os,ip,device_type,status
+Meridian IT Group,web-01,Windows 11 Pro,10.0.0.10,workstation,active
+Meridian IT Group,web-02,Windows Server 2022,10.0.0.11,server,active
